@@ -35,7 +35,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Explicit owner-only parked diagnostic. Normal debug and release builds keep AUX disabled.
+            buildConfigField("boolean", "KHUD_AUX720_BENCH", (providers.gradleProperty("khudAux720Bench").orNull == "true").toString())
+        }
         release {
+            buildConfigField("boolean", "KHUD_AUX720_BENCH", "false")
             signingConfig = signingConfigs.findByName("release")
             optimization {
                 enable = false
