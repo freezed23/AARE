@@ -141,7 +141,8 @@ private fun CarIcon.isResource(): Boolean =
 private fun rememberCarIconBitmap(icon: CarIcon, sizePx: Int, key: Any? = null): ImageBitmap? {
     val host = LocalTemplateHost.current
     val night = host.night
-    val cacheKey: Any = remember(icon, sizePx, key, night) { key ?: contentKey(icon, night)?.let { "$it@$sizePx" } ?: icon }
+    // A fresh CarIcon can compare equal to an earlier bitmap icon even when its arrow has changed.
+    val cacheKey: Any = remember(Same(icon), sizePx, key, night) { key ?: contentKey(icon, night)?.let { "$it@$sizePx" } ?: Same(icon) }
     var bitmap by remember { mutableStateOf(IconCache.get(cacheKey)) }
     LaunchedEffect(cacheKey) {
         val cached = IconCache.get(cacheKey)
@@ -166,13 +167,18 @@ private fun contentKey(icon: CarIcon, night: Boolean): String? = runCatching {
     when (ic.type) {
         IconCompat.TYPE_RESOURCE -> "res:${ic.resPackage}:${ic.resId}:${if (night) "night" else "day"}"
         IconCompat.TYPE_URI, IconCompat.TYPE_URI_ADAPTIVE_BITMAP -> "uri:${ic.uri}"
-        IconCompat.TYPE_BITMAP, IconCompat.TYPE_ADAPTIVE_BITMAP -> ic.bitmap?.let { "bmp:${it.width}x${it.height}:${sampleHash(it)}" }
+        IconCompat.TYPE_BITMAP, IconCompat.TYPE_ADAPTIVE_BITMAP -> ic.bitmap?.let { "bmp:${it.width}x${it.height}:${pixelHash(it)}" }
         else -> null
     }
 }.getOrNull()
 
-/** Cheap content hash: 81 sampled pixels are plenty to tell maneuver arrows or album arts apart. */
-private fun sampleHash(b: Bitmap): Int {
+/** Hash all pixels in smaller arrows and lane bitmaps; sample only larger artwork. */
+private fun pixelHash(b: Bitmap): Int {
+    if (b.width * b.height <= FULL_HASH_PIXELS) {
+        val pixels = IntArray(b.width * b.height)
+        b.getPixels(pixels, 0, b.width, 0, 0, b.width, b.height)
+        return pixels.contentHashCode()
+    }
     var h = 17
     val sx = maxOf(1, b.width / 8)
     val sy = maxOf(1, b.height / 8)
@@ -186,6 +192,15 @@ private fun sampleHash(b: Bitmap): Int {
         y += sy
     }
     return h
+}
+
+/** Bitmaps up to 512x128 pixels get a full content hash. */
+private const val FULL_HASH_PIXELS = 512 * 128
+
+/** Compare source icons by identity rather than CarIcon's content-based equals. */
+private class Same(private val value: Any) {
+    override fun equals(other: Any?) = other is Same && other.value === value
+    override fun hashCode(): Int = System.identityHashCode(value)
 }
 
 /** Process-wide bitmap cache for template icons, bounded in bytes. */
