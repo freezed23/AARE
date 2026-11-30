@@ -42,6 +42,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import net.prototux.aare.Settings
+import net.prototux.aare.BuildConfig
 import net.prototux.aare.aap.AapLog
 import net.prototux.aare.aap.AapSession
 import net.prototux.aare.aap.PhoneDescription
@@ -116,6 +117,7 @@ class CarSession(
     private var navStatus: NavigationStatusChannel? = null
     /** The instrument cluster's video, when the car has a cluster display. */
     private var cluster: ClusterDisplay? = null
+    private var aux720Bench: Aux720Bench? = null
     private var playback: MediaPlaybackChannel? = null
     private var phoneStatus: net.prototux.aare.aap.channels.PhoneStatusChannel? = null
     /** Calls, signal, battery and call availability to the car (from onRunning). */
@@ -165,6 +167,9 @@ class CarSession(
             settings.rememberCar(runtime.ui.headUnitName)
         }
         val channels = ArrayList<ServiceChannel>()
+        // A debug-only opt-in, independent from any real cluster; only the exact single AUX offer.
+        val benchService = if (BuildConfig.DEBUG && BuildConfig.KHUD_AUX720_BENCH && wireless)
+            Aux720Bench.select(response.channelsList) else null
         for (s in response.channelsList) {
             when {
                 s.hasMediaSinkService() && s.mediaSinkService.videoConfigsCount > 0 -> {
@@ -172,6 +177,10 @@ class CarSession(
                     when (s.mediaSinkService.displayType.number) {
                         0 -> if (video == null) video = VideoChannel(s, videoListener(rhd)).also { channels += it }
                         1 -> if (cluster == null) cluster = ClusterDisplay(context, runtime).also { channels += it.open(s) }
+                        2 -> if (s === benchService && aux720Bench == null) {
+                            aux720Bench = Aux720Bench(s).also { channels += it.channel }
+                            Log.i(TAG, "AUX_BENCH_CHANNEL_REGISTERED")
+                        }
                     }
                 }
                 s.hasMediaSinkService() -> {
@@ -591,6 +600,7 @@ class CarSession(
         phoneBridge?.stop(); phoneBridge = null
         locationFeed.stop()
         drivingMode.stop()
+        aux720Bench?.stop(); aux720Bench = null
         cluster?.stop()
         micRouter.shutdown()
         teardownVideo()
