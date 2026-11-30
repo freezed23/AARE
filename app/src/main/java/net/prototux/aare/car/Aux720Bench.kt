@@ -37,7 +37,8 @@ internal class Aux720Bench(private val service: Service) : VideoChannel.Listener
         if (closed.get() || index != 0 || !matches(config)) return
         if (!started.compareAndSet(false, true)) {
             // No automatic encoder restart. A fresh session is required after this bench ends.
-            Log.w(TAG, "AUX_BENCH_RECONFIGURE_IGNORED")
+            Log.w(TAG, "AUX_BENCH_RECONFIGURE_STOPPED")
+            stop()
             return
         }
         val p = PatternWorker(channel)
