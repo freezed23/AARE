@@ -156,6 +156,8 @@ class VideoChannel(
     private val listener: Listener,
     /** H.264 Baseline unless the head unit only offers H.265 and the phone can encode it. */
     val codec: MediaCodecType = MediaCodecType.MEDIA_CODEC_VIDEO_H264_BP,
+    /** Opt-in bench sinks may refuse an absent or incompatible explicitly accepted index. */
+    private val requireExplicitConfig: Boolean = false,
 ) : MediaSinkChannel(service, "video", codec) {
 
     interface Listener {
@@ -208,7 +210,13 @@ class VideoChannel(
 
     override fun onConfig(cfg: Config) {
         if (!ready) return
-        val index = listener.chooseConfiguration(configs, configIndices).coerceIn(0, configs.size - 1)
+        val selected = listener.chooseConfiguration(configs, configIndices)
+        if (requireExplicitConfig && (selected !in configs.indices || selected !in configIndices)) {
+            stopStream()
+            setFocus(false)
+            return
+        }
+        val index = selected.coerceIn(0, configs.size - 1)
         chosen = configs[index]
         synchronized(lock) { sentAt.clear() }
         startStream(index)
