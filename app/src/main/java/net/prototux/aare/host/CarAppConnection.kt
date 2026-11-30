@@ -45,6 +45,7 @@ import androidx.car.app.serialization.Bundleable
 import androidx.car.app.versioning.CarAppApiLevels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.setValue
 import java.io.IOException
 import net.prototux.aare.car.CarData
@@ -73,7 +74,8 @@ class CarAppConnection(
     /** Human-readable reason when [status] is FAILED. */
     var error by mutableStateOf<String?>(null)
         private set
-    var template by mutableStateOf<Template?>(null)
+    /** Always recompose on a fresh template reply; CarIcon.equals may equate different maneuver bitmaps. */
+    var template by mutableStateOf<Template?>(null, neverEqualPolicy())
         private set
     var templateId by mutableStateOf<String?>(null)
         private set
